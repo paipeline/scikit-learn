@@ -592,6 +592,25 @@ def label_binarize(y, *, classes, neg_label=0, pos_label=1, sparse_output=False)
     n_classes = classes.shape[0]
     if hasattr(y, "dtype") and xp.isdtype(y.dtype, "integral"):
         int_dtype_ = y.dtype
+        
+        # Fix for issue #33390: Handle unsigned integer dtypes with negative labels
+        # When neg_label is negative and target dtype is unsigned, we need to use
+        # a signed dtype to prevent integer overflow
+        if (neg_label < 0 and 
+            hasattr(int_dtype_, 'kind') and int_dtype_.kind == 'u'):
+            # Convert unsigned to corresponding signed dtype based on itemsize
+            itemsize = int_dtype_.itemsize
+            if itemsize == 8:
+                int_dtype_ = xp.dtype(xp.int64)
+            elif itemsize == 4:
+                int_dtype_ = xp.dtype(xp.int32)
+            elif itemsize == 2:
+                int_dtype_ = xp.dtype(xp.int16)
+            elif itemsize == 1:
+                int_dtype_ = xp.dtype(xp.int8)
+            else:
+                # Fallback to default indexing dtype for unknown unsigned types
+                int_dtype_ = indexing_dtype(xp)
     else:
         int_dtype_ = indexing_dtype(xp)
 
