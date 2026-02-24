@@ -949,7 +949,28 @@ def check_array(
 
     if dtype is not None and _is_numpy_namespace(xp):
         # convert to dtype object to conform to Array API to be use `xp.isdtype` later
-        dtype = np.dtype(dtype)
+        # Handle pandas extension dtypes that can't be converted directly to numpy dtypes
+        try:
+            dtype = np.dtype(dtype)
+        except TypeError:
+            # Check if it's a pandas extension dtype
+            try:
+                from pandas.api.types import is_extension_array_dtype
+                from pandas import StringDtype
+                if is_extension_array_dtype(dtype):
+                    if isinstance(dtype, StringDtype):
+                        # StringDtype should map to object dtype for numpy compatibility
+                        dtype = np.dtype('object')
+                    else:
+                        # For other extension dtypes, attempt conversion via array conversion
+                        # This follows the pattern used elsewhere in scikit-learn
+                        dtype = None  # Let the array determine the dtype
+                else:
+                    # Not a pandas extension dtype, re-raise the original error
+                    raise
+            except ImportError:
+                # pandas not available or older version, re-raise the original error
+                raise
 
     estimator_name = _check_estimator_name(estimator)
     context = " by %s" % estimator_name if estimator is not None else ""
